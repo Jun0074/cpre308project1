@@ -350,9 +350,19 @@ static void run_pipe(Command *cmd)
     //(void)cmd;
     //fprintf(stderr, "mysh: pipes not yet implemented (bonus stage)\n");
     int pfd[2];
-    pipe(pfd);
+    if (pipe(pfd) < 0) {
+        perror("pipe");
+        return;
+    }
 
-     pid_t left = fork();                  // child 1: left side of pipe
+     pid_t left = fork();                  // child 1: left side of pipe\
+
+     if (left < 0) {
+        perror("fork");
+        close(pfd[0]);
+        close(pfd[1]);
+        return;
+    }
     if (left == 0) {
         dup2(pfd[1], STDOUT_FILENO);      // write end -> stdout
         close(pfd[0]); close(pfd[1]);
@@ -361,6 +371,12 @@ static void run_pipe(Command *cmd)
     }
  
     pid_t right = fork();                 // child 2: right side of pipe
+    if (right < 0) {
+        perror("fork");
+        close(pfd[0]);
+        close(pfd[1]);
+        return;
+    }
     if (right == 0) {
         dup2(pfd[0], STDIN_FILENO);       // read end -> stdin
         close(pfd[0]); close(pfd[1]);
