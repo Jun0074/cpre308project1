@@ -118,32 +118,42 @@ static int run_builtin(Command *cmd)
 
     /* ---- cd ---- */
     if (strcmp(cmd->argv[0], "cd") == 0) {
-        /* [S1] TODO:
-         *   const char *dir = (cmd->argc > 1) ? cmd->argv[1] : getenv("HOME");
-         *   if (!dir) { fprintf(stderr, "mysh: cd: HOME not set\n"); return 0; }
-         *   if (chdir(dir) < 0) perror("cd");                                    */
+        // [S1] TODO:
+        const char *dir = (cmd->argc > 1) ? cmd->argv[1] : getenv("HOME");
+        if (!dir) { 
+            fprintf(stderr, "mysh: cd: HOME not set\n"); 
+            return 0; 
+        }
+        if (chdir(dir) < 0) 
+            perror("cd");  
+                                              
         return 0;
     }
 
     /* ---- pwd ---- */
     if (strcmp(cmd->argv[0], "pwd") == 0) {
-        /* [S1] TODO: use getcwd() -- NOT an external execvp call.
-         * pwd must be a true built-in so it reflects the shell's own cwd.
-         *   char buf[PATH_MAX];
-         *   if (getcwd(buf, sizeof(buf)) == NULL) perror("pwd");
-         *   else printf("%s\n", buf);                                            */
+        // [S1] TODO: use getcwd() -- NOT an external execvp call.
+        // pwd must be a true built-in so it reflects the shell's own cwd.
+        char buf[PATH_MAX];
+        if (getcwd(buf, sizeof(buf)) == NULL) 
+            perror("pwd");
+        else 
+            printf("%s\n", buf);  
+
         return 0;
     }
 
     /* ---- pid ---- */
     if (strcmp(cmd->argv[0], "pid") == 0) {
-        /* [S1] TODO: printf("%d\n", (int)getpid()); */
+        //[S1] TODO: 
+        printf("%d\n", (int)getpid());
         return 0;
     }
 
     /* ---- ppid ---- */
     if (strcmp(cmd->argv[0], "ppid") == 0) {
-        /* [S1] TODO: printf("%d\n", (int)getppid()); */
+        //[S1] TODO: 
+        printf("%d\n", (int)getppid());
         return 0;
     }
 
@@ -186,6 +196,15 @@ static void run_external(Command *cmd)
      *   perror("fork");
      */
 
+    if (cmd->input_file) {
+        int testfd = open(cmd->input_file, O_RDONLY);
+        if (testfd < 0) {
+            perror(cmd->input_file);
+            return;
+        }
+        close(testfd);
+    }
+
     pid_t pid = fork();
     if (pid < 0) {
         perror("fork");
@@ -197,16 +216,23 @@ static void run_external(Command *cmd)
         apply_redirections(cmd);   /* Stage 3: set up redirections  */
 
         /* [S2] TODO: call execvp here */
-
+        execvp(cmd->argv[0], cmd->argv);
         perror(cmd->argv[0]);
         exit(1);
+        
 
     } else {
         /* --- PARENT --- */
         /* [S2] TODO: print PID, waitpid, print exit status */
+        printf("[%d] %s\n", (int)pid, cmd->argv[0]);
         int status;
-        waitpid(pid, &status, 0);
-        (void)status;  /* remove this line once you use status */
+        if (waitpid(pid, &status, 0) < 0) {
+            perror("waitpid");
+            return;
+        }
+        if (WIFEXITED(status)) {
+            printf("[%d] %s Exit %d\n", (int)pid, cmd->argv[0], WEXITSTATUS(status));
+        }
     }
 }
 
@@ -239,8 +265,44 @@ static void run_external(Command *cmd)
 static void apply_redirections(Command *cmd)
 {
     /* [S3] TODO: implement input redirection (cmd->input_file)  */
-    /* [S3] TODO: implement output redirection (cmd->output_file) */
-    (void)cmd;  /* remove this line once you start implementing */
+    if (cmd->input_file) {
+        int fd = open(cmd->input_file, O_RDONLY);
+        if (fd < 0) {
+            perror("open");
+            exit(1);
+        }
+
+        if (dup2(fd, STDIN_FILENO) < 0) {
+            perror("dup2");
+            exit(1);
+        }
+
+        close(fd);
+    }
+
+    /* [S3] TODO: implement output redirection (WRITE) (cmd->output_file) */
+    if (cmd->output_file) {
+        int flags;
+        
+        if (cmd->append) {
+            flags = O_WRONLY | O_CREAT | O_APPEND;
+        } else {
+            flags = O_WRONLY | O_CREAT | O_TRUNC;
+        }
+
+        int fd = open(cmd->output_file, flags, 0644);
+        if (fd < 0) {
+            perror("open");
+            exit(1);
+        }
+
+        if (dup2(fd, STDOUT_FILENO) < 0) {
+            perror("dup2");
+            exit(1);
+        }
+
+        close(fd);
+    }
 }
 
 /* ================================================================== */
