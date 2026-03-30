@@ -355,7 +355,7 @@ static void run_pipe(Command *cmd)
         return;
     }
 
-     pid_t left = fork();                  // child 1: left side of pipe\
+     pid_t left = fork();                  // child 1: left side of pipe
 
      if (left < 0) {
         perror("fork");
